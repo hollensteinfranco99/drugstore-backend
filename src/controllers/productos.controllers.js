@@ -483,7 +483,7 @@ export const obtenerFavoritos = async (req, res) => {
       `SELECT id, codigo, nombre, stock, precio_venta::float AS "precioVenta"
        FROM productos
        WHERE favorito = true AND eliminado = false
-       ORDER BY nombre`,
+       ORDER BY id DESC`,
     );
 
     res.json(rows);

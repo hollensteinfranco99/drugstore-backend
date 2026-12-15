@@ -32,13 +32,6 @@ export const obtenerResumen = async (req, res) => {
        ORDER BY nombre`,
     );
 
-    // 4. VALOR DEL INVENTARIO (stock x precio de costo)
-    const { rows: inventario } = await pool.query(
-      `SELECT COALESCE(SUM(stock * precio_costo), 0)::float AS valor
-       FROM productos
-       WHERE eliminado = false`,
-    );
-
     // 5. PORCENTAJE VS SEMANA PASADA
     // Si la semana pasada no hubo ventas no se puede calcular (sería dividir por 0)
     const ventasHoy = hoy[0].total;
@@ -56,7 +49,6 @@ export const obtenerResumen = async (req, res) => {
       variacion,
       stockBajoCantidad: stockBajo.length,
       stockBajoNombres: stockBajo.slice(0, 2).map((p) => p.nombre),
-      valorInventario: inventario[0].valor,
     });
   } catch (error) {
     console.error(error);
