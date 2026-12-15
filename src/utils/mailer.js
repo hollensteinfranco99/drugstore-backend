@@ -1,9 +1,6 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 
-const transporte = nodemailer.createTransport({
-  service: "gmail",
-  auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },
-});
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 // Evita que un nombre con símbolos rompa el HTML del mail
 const escapar = (texto) =>
@@ -43,11 +40,14 @@ export const enviarCodigoRecuperacion = async ({ para, nombre, codigo }) => {
     </table>
   </div>`;
 
-  await transporte.sendMail({
-    from: `"Aleman Market" <${process.env.MAIL_USER}>`,
+  const { error } = await resend.emails.send({
+    from: "Aleman Market <onboarding@resend.dev>",
     to: para,
     subject: "Tu código para recuperar tu contraseña",
     text: `Hola ${nombre}, tu código es ${codigo}. Vence en 10 minutos. Si no lo pediste, ignorá este mensaje.`,
     html,
   });
+
+  // Resend no lanza excepción: devuelve el error, así que lo lanzamos nosotros
+  if (error) throw new Error(error.message);
 };
