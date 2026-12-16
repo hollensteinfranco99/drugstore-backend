@@ -1,11 +1,12 @@
 import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
+import {CARGO_SIN_ACCESO} from "../utils/constantes.js";
+import {idValido} from "../utils/validarId.js"
+import {leerPaginacion} from "../utils/leerPaginacion.js"
 
 const CARGOS = ["Encargado", "Vendedor", "Cadete"];
 const ESTADOS = ["habilitado", "inhabilitado"];
 
-// El cadete no usa el sistema: no tiene email ni contraseña
-const CARGO_SIN_ACCESO = "Cadete";
 
 // Lo que se devuelve al front. La contraseña NUNCA sale de acá.
 const COLUMNAS = `
@@ -29,9 +30,6 @@ const CAMPOS_OBLIGATORIOS = [
   "cargo",
   "estado",
 ];
-
-// Valida que el id de la URL sea un número entero positivo
-const idValido = (id) => /^\d+$/.test(id) && Number(id) <= 2147483647;
 
 // ====================================================================== //
 // VALIDACIONES
@@ -191,8 +189,8 @@ const responderErrorDeGuardado = (error, res) => {
 // ====================================================================== //
 export const obtenerUsuarios = async (req, res) => {
   try {
-    const pagina = Math.max(parseInt(req.query.pagina) || 1, 1);
-    const limite = Math.min(Math.max(parseInt(req.query.limite) || 10, 1), 50);
+    const { limite, offset } = leerPaginacion(req.query);
+
     const busqueda = (req.query.busqueda || "").trim();
 
     // Los filtros pueden ser un valor válido o "todo"
@@ -205,8 +203,6 @@ export const obtenerUsuarios = async (req, res) => {
     if (estado !== "todo" && !ESTADOS.includes(estado)) {
       return res.status(400).json({ mensaje: "Estado inválido" });
     }
-
-    const offset = (pagina - 1) * limite;
 
     // Escapar % y _ para que se busquen literalmente
     const busquedaSegura = busqueda.replace(/[\\%_]/g, "\\$&");

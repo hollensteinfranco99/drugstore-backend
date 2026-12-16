@@ -1,14 +1,10 @@
 import { pool } from "../db.js";
 import { idValido, MAX_INT } from "../utils/validarId.js";
 import { leerPaginacion } from "../utils/leerPaginacion.js";
-import { CARGO_SIN_ACCESO, EMAIL_REGEX } from "../utils/constantes.js";
 
 const COLUMNAS = `
   id, descripcion, eliminado
 `;
-
-// Valida que el id de la URL sea un número entero positivo.
-const idValido = (id) => /^\d+$/.test(id) && Number(id) <= 2147483647;
 
 const validarBody = (body) => {
   const descripcion = String(body?.descripcion ?? "").trim();
@@ -20,10 +16,8 @@ export const obtenerCategorias = async (req, res) => {
   try {
     // Leer lo que manda el front en la URL
     // Llega todo en texto, puede venir vacio o con basura
-    const pagina = Math.max(parseInt(req.query.pagina) || 1, 1);
-    const limite = Math.min(Math.max(parseInt(req.query.limite) || 10, 1), 50);
+    const { limite, offset } = leerPaginacion(req.query);
     const busqueda = (req.query.busqueda || "").trim();
-    const offset = (pagina - 1) * limite;
 
     // Agregar barra invertida para evitar confusion
     const busquedaSegura = busqueda.replace(/[\\%_]/g, "\\$&");

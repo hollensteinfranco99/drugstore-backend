@@ -1,4 +1,6 @@
 import { pool } from "../db.js";
+import { idValido } from "../utils/validarId.js";
+import { leerPaginacion } from "../utils/leerPaginacion.js";
 
 // "favorito" reemplaza a la tabla accesos_rapidos
 const COLUMNAS = `
@@ -37,9 +39,6 @@ const decimal = (valor) => {
     ? numero
     : null;
 };
-
-// Valida que el id de la URL sea un número entero positivo.
-const idValido = (id) => /^\d+$/.test(id) && Number(id) <= MAX_INT;
 
 /* ============================================================
    validarBody
@@ -128,10 +127,9 @@ const VISIBILIDADES = ["activos", "inactivos"];
 
 export const obtenerProductos = async (req, res) => {
   try {
-    const pagina = Math.max(parseInt(req.query.pagina) || 1, 1);
-    const limite = Math.min(Math.max(parseInt(req.query.limite) || 10, 1), 50);
+    const { limite, offset } = leerPaginacion(req.query);
+    
     const busqueda = (req.query.busqueda || "").trim();
-    const offset = (pagina - 1) * limite;
     const categoria = String(req.query.categoria || "todo");
 
     // Si llega un valor raro, se usa el valor por defecto.
