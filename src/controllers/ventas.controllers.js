@@ -1,19 +1,9 @@
 import { pool } from "../db.js";
+import { idValido } from "../utils/validarId.js";
+import {PAGOS, ESTADOS} from "../utils/constantes.js";
+import { leerPaginacion } from "../utils/leerPaginacion.js";
 
-// Valores permitidos en los filtros de tipo select
-const PAGOS = ["todos", "efectivo", "transferencia"];
-const ESTADOS = ["todos", "cobrado", "anulada"]; // "anulada" como en tu CHECK
 
-// Cantidad máxima de días que puede abarcar el rango de fechas
-const MAX_DIAS = 90;
-
-// Dice si el texto es una fecha. Vacío también vale (= "no eligió fecha")
-const fechaValida = (fecha) => {
-  if (fecha === "") return true;
-  return !isNaN(new Date(fecha));
-};
-// Valida que el id de la URL sea un número entero positivo.
-const idValido = (id) => /^\d+$/.test(id) && Number(id) <= 2147483647;
 
 const validarBody = (body) => {
   const formaPago = body?.formaPago;
@@ -53,11 +43,8 @@ const validarBody = (body) => {
 
 export const obtenerVentas = async (req, res) => {
   try {
-    // 1. PÁGINA Y CANTIDAD DE FILAS
-    const pagina = Math.max(parseInt(req.query.pagina) || 1, 1);
-    const limite = Math.min(Math.max(parseInt(req.query.limite) || 10, 1), 50);
-    const offset = (pagina - 1) * limite; // filas que se saltea la base
-
+    leerPaginacion(req);
+    
     // 2. BÚSQUEDA (por n° de venta o nombre del vendedor)
     const busqueda = String(req.query.busqueda || "").trim();
     if (busqueda.length > 50) {

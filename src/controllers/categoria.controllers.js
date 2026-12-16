@@ -1,5 +1,7 @@
 import { pool } from "../db.js";
-
+import { idValido, MAX_INT } from "../utils/validarId.js";
+import { leerPaginacion } from "../utils/leerPaginacion.js";
+import { CARGO_SIN_ACCESO, EMAIL_REGEX } from "../utils/constantes.js";
 
 const COLUMNAS = `
   id, descripcion, eliminado

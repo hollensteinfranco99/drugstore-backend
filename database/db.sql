@@ -55,14 +55,6 @@ CREATE TABLE productos (
   eliminado BOOLEAN NOT NULL DEFAULT false
 );
 
-CREATE TABLE accesos_rapidos (
-  id          SERIAL PRIMARY KEY,
-  producto_id INTEGER NOT NULL REFERENCES productos(id),
-  orden       INTEGER NOT NULL,
-  UNIQUE (producto_id),
-  UNIQUE (orden)
-);
-
 CREATE UNIQUE INDEX categoria_descripcion_unica
   ON categorias (LOWER(descripcion))
   WHERE eliminado = false;
