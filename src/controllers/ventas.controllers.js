@@ -1,8 +1,12 @@
 import { pool } from "../db.js";
 import { idValido } from "../utils/validarId.js";
-import {PAGOS, ESTADOS} from "../utils/constantes.js";
 import { leerPaginacion } from "../utils/leerPaginacion.js";
+import { validarRango } from "../utils/validarRango.js";
 
+
+// Valores permitidos en los filtros de tipo select
+const PAGOS = ["todos", "efectivo", "transferencia"];
+const ESTADOS = ["todos", "cobrado", "anulada"]; // "anulada" como en tu CHECK
 
 
 const validarBody = (body) => {
@@ -43,7 +47,7 @@ const validarBody = (body) => {
 
 export const obtenerVentas = async (req, res) => {
   try {
-    leerPaginacion(req);
+    const { limite, offset } = leerPaginacion(req.query);
     
     // 2. BÚSQUEDA (por n° de venta o nombre del vendedor)
     const busqueda = String(req.query.busqueda || "").trim();
@@ -60,13 +64,9 @@ export const obtenerVentas = async (req, res) => {
     const estadoQuery = String(req.query.estado || "cobrado");
     const estado = ESTADOS.includes(estadoQuery) ? estadoQuery : "cobrado";
 
-    // 4. FECHAS
+        // 4. FECHAS
     const desde = String(req.query.desde || "");
     const hasta = String(req.query.hasta || "");
-
-    if (!fechaValida(desde) || !fechaValida(hasta)) {
-      return res.status(400).json({ mensaje: "Fecha inválida" });
-    }
 
     // Si hay búsqueda y no se eligió ninguna fecha, se busca en todas las fechas.
     // En ese caso las fechas quedan en null y el SQL las ignora.
@@ -76,26 +76,14 @@ export const obtenerVentas = async (req, res) => {
     let fechaHasta = null;
 
     if (!buscandoSinFechas) {
-      // Si falta una fecha usamos la otra; si faltan las dos, usamos hoy
-      const hoy = new Date().toLocaleDateString("en-CA"); // "2026-11-30"
-      fechaDesde = desde || hasta || hoy;
-      fechaHasta = hasta || desde || hoy;
+      const rango = validarRango(desde, hasta);
 
-      if (fechaDesde > fechaHasta) {
-        return res
-          .status(400)
-          .json({ mensaje: "'Desde' no puede ser posterior a 'Hasta'" });
+      if (rango.error) {
+        return res.status(400).json({ mensaje: rango.error });
       }
 
-      // El máximo permitido es "desde" + 90 días
-      const maximo = new Date(fechaDesde);
-      maximo.setUTCDate(maximo.getUTCDate() + MAX_DIAS);
-
-      if (new Date(fechaHasta) > maximo) {
-        return res
-          .status(400)
-          .json({ mensaje: `El rango máximo es de ${MAX_DIAS} días` });
-      }
+      fechaDesde = rango.fechaDesde;
+      fechaHasta = rango.fechaHasta;
     }
 
     // 5. BÚSQUEDA SEGURA
