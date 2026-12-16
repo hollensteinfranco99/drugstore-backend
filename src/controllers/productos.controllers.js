@@ -1,5 +1,5 @@
 import { pool } from "../db.js";
-import { idValido } from "../utils/validarId.js";
+import { idValido, MAX_INT } from "../utils/validarId.js";
 import { leerPaginacion } from "../utils/leerPaginacion.js";
 
 // "favorito" reemplaza a la tabla accesos_rapidos
@@ -12,7 +12,6 @@ const COLUMNAS = `
 
 const CODIGO_REGEX = /^\d{1,8}$/;            // acepta de 1 a 8 números
 // Máximo permitido por las columnas INTEGER de Postgres.
-const MAX_INT = 2147483647;
 
 // Cantidad máxima de productos favoritos (los que se ven en la pantalla Vender)
 const MAX_FAVORITOS = 10;

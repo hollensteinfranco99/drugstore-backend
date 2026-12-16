@@ -1,5 +1,5 @@
 import { pool } from "../db.js";
-import { idValido, MAX_INT } from "../utils/validarId.js";
+import { idValido } from "../utils/validarId.js";
 import { leerPaginacion } from "../utils/leerPaginacion.js";
 
 const COLUMNAS = `

@@ -4,9 +4,9 @@ import jwt from "jsonwebtoken";
 import { pool } from "../db.js";
 import { validarPassword } from "../utils/validarPassword.js";
 import { enviarCodigoRecuperacion } from "../utils/mailer.js";
+import { CARGO_SIN_ACCESO } from "../utils/constantes.js";
 
 // El Cadete no usa el sistema, por eso no tiene acceso
-const CARGO_SIN_ACCESO = "Cadete";
 
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 const CODIGO_REGEX = /^\d{6}$/;
