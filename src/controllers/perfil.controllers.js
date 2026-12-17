@@ -18,7 +18,7 @@ export const obtenerPerfil = async (req, res) => {
       `SELECT nombre, email, dni, telefono, domicilio, cargo,
               TO_CHAR(fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso"
        FROM usuarios
-       WHERE id = $1 AND eliminado = false AND estado = 'habilitado'`,
+       WHERE id = $1 AND estado = 'habilitado'`,
       [req.usuario.id],
     );
 
@@ -62,7 +62,7 @@ export const cambiarPassword = async (req, res) => {
     const { rows } = await pool.query(
       `SELECT password_hash
        FROM usuarios
-       WHERE id = $1 AND eliminado = false AND estado = 'habilitado'`,
+       WHERE id = $1 AND estado = 'habilitado'`,
       [req.usuario.id],
     );
 

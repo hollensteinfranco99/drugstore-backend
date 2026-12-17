@@ -4,9 +4,7 @@ import jwt from "jsonwebtoken";
 import { pool } from "../db.js";
 import { validarPassword } from "../utils/validarPassword.js";
 import { enviarCodigoRecuperacion } from "../utils/mailer.js";
-import { CARGO_SIN_ACCESO } from "../utils/constantes.js";
 
-// El Cadete no usa el sistema, por eso no tiene acceso
 
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 const CODIGO_REGEX = /^\d{6}$/;
@@ -32,13 +30,13 @@ export const login = async (req, res) => {
     const { rows } = await pool.query(
       `SELECT id, nombre, email, password_hash, cargo, estado
        FROM usuarios
-       WHERE LOWER(email) = LOWER($1) AND eliminado = false`,
+       WHERE LOWER(email) = LOWER($1)`,
       [email],
     );
 
-    // Si no existe (o no tiene contraseña) damos el mismo mensaje que si la
-    // contraseña está mal, así nadie puede averiguar qué emails existen
-    if (rows.length === 0 || !rows[0].password_hash) {
+       // Si no existe damos el mismo mensaje que si la contraseña está mal,
+    // así nadie puede averiguar qué emails existen
+    if (rows.length === 0) {
       return res.status(401).json({ mensaje: "Email o contraseña incorrectos" });
     }
     const usuario = rows[0];
@@ -49,14 +47,9 @@ export const login = async (req, res) => {
       return res.status(401).json({ mensaje: "Email o contraseña incorrectos" });
     }
 
-    // 4. QUE ESTÉ HABILITADO Y QUE NO SEA CADETE
+    // 4. QUE ESTÉ HABILITADO
     if (usuario.estado !== "habilitado") {
       return res.status(403).json({ mensaje: "El usuario está inhabilitado" });
-    }
-    if (usuario.cargo === CARGO_SIN_ACCESO) {
-      return res
-        .status(403)
-        .json({ mensaje: "Tu usuario no tiene acceso al sistema" });
     }
 
     // 5. CREAR EL TOKEN (dura 8 horas)
@@ -98,12 +91,8 @@ export const solicitarCodigo = async (req, res) => {
     const { rows } = await pool.query(
       `SELECT id, nombre, email, codigo_expira
        FROM usuarios
-       WHERE LOWER(email) = LOWER($1)
-         AND eliminado = false
-         AND estado = 'habilitado'
-         AND cargo <> $2
-         AND password_hash IS NOT NULL`,
-      [email, CARGO_SIN_ACCESO],
+       WHERE LOWER(email) = LOWER($1) AND estado = 'habilitado'`,
+      [email],
     );
 
     // Si no existe, hacemos como si todo hubiera salido bien
@@ -182,9 +171,7 @@ export const restablecerPassword = async (req, res) => {
     const { rows } = await pool.query(
       `SELECT id, codigo_hash, codigo_expira, codigo_intentos
        FROM usuarios
-       WHERE LOWER(email) = LOWER($1)
-         AND eliminado = false
-         AND estado = 'habilitado'`,
+       WHERE LOWER(email) = LOWER($1) AND estado = 'habilitado'`,
       [email],
     );
 

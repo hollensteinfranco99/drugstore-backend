@@ -1,17 +1,16 @@
 import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
-import {idValido} from "../utils/validarId.js"
-import {leerPaginacion} from "../utils/leerPaginacion.js"
+import { idValido } from "../utils/validarId.js";
+import { leerPaginacion } from "../utils/leerPaginacion.js";
 
 const CARGOS = ["Encargado", "Vendedor"];
 const ESTADOS = ["habilitado", "inhabilitado"];
-
 
 // Lo que se devuelve al front. La contraseña NUNCA sale de acá.
 const COLUMNAS = `
   id, nombre, dni, telefono, domicilio,
   TO_CHAR(fecha_ingreso, 'YYYY-MM-DD') AS "fechaIngreso",
-  cargo, estado, email, eliminado
+  cargo, estado, email
 `;
 
 // Formatos que acepta cada campo
@@ -33,7 +32,6 @@ const CAMPOS_OBLIGATORIOS = [
 // ====================================================================== //
 // VALIDACIONES
 // ====================================================================== //
-
 
 const validarAcceso = (body, passwordObligatoria) => {
   const { email, password } = body;
@@ -69,8 +67,6 @@ const validarBody = (body, passwordObligatoria) => {
   const faltantes = [];
 
   for (const campo of CAMPOS_OBLIGATORIOS) {
-    // String(...) + ?? "" evita que explote si el campo no viene.
-    // trim() saca espacios: "   " cuenta como vacío.
     const valor = String(body?.[campo] ?? "").trim();
     if (valor) {
       datos[campo] = valor;
@@ -105,6 +101,11 @@ const validarBody = (body, passwordObligatoria) => {
     return { error: "El estado no es válido." };
   }
 
+  const errorAcceso = validarAcceso(body, passwordObligatoria);
+  if (errorAcceso) {
+    return { error: errorAcceso };
+  }
+
   return { datos };
 };
 
@@ -112,7 +113,7 @@ const validarBody = (body, passwordObligatoria) => {
 // AYUDAS PARA GUARDAR
 // ====================================================================== //
 
-// Arma lo que se guarda como acceso al sistema: email + contraseña encriptada.
+// Arma el acceso al sistema: email + contraseña encriptada.
 // Si al editar no escribió contraseña nueva, se mantiene la que ya tenía
 // (por eso recibe "actual", la fila tal como está hoy en la base).
 const armarAcceso = async (body, actual = null) => {
@@ -137,14 +138,14 @@ const armarAcceso = async (body, actual = null) => {
 const responderErrorDeGuardado = (error, res) => {
   // 23505 = valor repetido: miramos cuál de los dos índices falló
   if (error.code === "23505") {
-    if (error.constraint === "usuarios_dni_activo_idx") {
+    if (error.constraint === "usuarios_dni_idx") {
       res.status(409).json({
         campo: "dni",
         mensaje: "Ya existe una persona con ese DNI.",
       });
       return true;
     }
-    if (error.constraint === "usuarios_email_activo_idx") {
+    if (error.constraint === "usuarios_email_idx") {
       res.status(409).json({
         campo: "email",
         mensaje: "Ya existe un usuario con ese email.",
@@ -164,6 +165,7 @@ const responderErrorDeGuardado = (error, res) => {
 
 // ====================================================================== //
 // LISTADO (con búsqueda, filtros y paginación)
+// Trae habilitados e inhabilitados; el filtro "estado" es opcional.
 // ====================================================================== //
 export const obtenerUsuarios = async (req, res) => {
   try {
@@ -189,8 +191,7 @@ export const obtenerUsuarios = async (req, res) => {
 
     // El filtro se usa en dos consultas: la de los datos y la del conteo
     // $1 = patronTexto, $2 = patronDni, $3 = cargo, $4 = estado
-    const where = `eliminado = false
-      AND (nombre ILIKE $1 OR email ILIKE $1 OR dni LIKE $2)
+    const where = `(nombre ILIKE $1 OR email ILIKE $1 OR dni LIKE $2)
       AND ($3::text = 'todo' OR cargo = $3::text)
       AND ($4::text = 'todo' OR estado = $4::text)`;
 
@@ -228,7 +229,7 @@ export const obtenerUsuarioPorId = async (req, res) => {
     }
 
     const { rows } = await pool.query(
-      `SELECT ${COLUMNAS} FROM usuarios WHERE id = $1 AND eliminado = false`,
+      `SELECT ${COLUMNAS} FROM usuarios WHERE id = $1`,
       [id],
     );
 
@@ -253,9 +254,8 @@ export const insertarUsuario = async (req, res) => {
       return res.status(400).json({ mensaje: error });
     }
 
-const acceso = await armarAcceso(req.body);
+    const acceso = await armarAcceso(req.body);
 
-    // 3. Insertar
     const { rows } = await pool.query(
       `INSERT INTO usuarios
          (nombre, dni, telefono, domicilio, fecha_ingreso, cargo, estado,
@@ -296,11 +296,12 @@ export const editarUsuario = async (req, res) => {
       return res.status(400).json({ mensaje: "Id inválido" });
     }
 
-    // 1. Cómo está hoy en la base (para saber si ya tenía contraseña)
+    // 1. Cómo está hoy en la base (contraseña, cargo y estado actuales)
+    // NUEVO: se agregaron cargo y estado al SELECT
     const { rows: filas } = await pool.query(
-      `SELECT password_hash, debe_cambiar_password
+      `SELECT password_hash, debe_cambiar_password, cargo, estado
        FROM usuarios
-       WHERE id = $1 AND eliminado = false`,
+       WHERE id = $1`,
       [id],
     );
     if (filas.length === 0) {
@@ -308,19 +309,58 @@ export const editarUsuario = async (req, res) => {
     }
     const actual = filas[0];
 
-    const { error, datos } = validarBody(req.body, !actual.password_hash);
+    // 2. Validar (la contraseña nunca es obligatoria al editar: ya tiene una)
+    const { error, datos } = validarBody(req.body, false);
     if (error) {
       return res.status(400).json({ mensaje: error });
     }
 
-    // 3. Armar el acceso y actualizar
-const acceso = await armarAcceso(req.body, actual);
+    // NUEVO: 3. Si escribió una contraseña nueva, no puede ser igual a la actual
+    if (req.body.password) {
+      const esLaMisma = await bcrypt.compare(
+        req.body.password,
+        actual.password_hash,
+      );
+      if (esLaMisma) {
+        return res.status(409).json({
+          campo: "password",
+          mensaje: "La nueva contraseña debe ser distinta a la actual.",
+        });
+      }
+    }
+
+    // NUEVO: 4. Tiene que quedar al menos un Encargado habilitado.
+    // Si hoy es Encargado habilitado y deja de serlo (cambia el cargo o lo
+    // inhabilita), tiene que existir otro Encargado habilitado.
+    const eraEncargadoActivo =
+      actual.cargo === "Encargado" && actual.estado === "habilitado";
+    const seguiraSiendoEncargadoActivo =
+      datos.cargo === "Encargado" && datos.estado === "habilitado";
+
+    if (eraEncargadoActivo && !seguiraSiendoEncargadoActivo) {
+      const { rows: otros } = await pool.query(
+        `SELECT 1 FROM usuarios
+         WHERE cargo = 'Encargado' AND estado = 'habilitado' AND id <> $1
+         LIMIT 1`,
+        [id],
+      );
+      if (otros.length === 0) {
+        // Sin "campo": el front lo muestra como toast
+        return res.status(400).json({
+          mensaje: "Tiene que quedar al menos un Encargado habilitado.",
+        });
+      }
+    }
+
+    // 5. Armar el acceso y actualizar
+    const acceso = await armarAcceso(req.body, actual);
+
     const { rows } = await pool.query(
       `UPDATE usuarios
        SET nombre = $1, dni = $2, telefono = $3, domicilio = $4,
            fecha_ingreso = $5, cargo = $6, estado = $7,
            email = $8, password_hash = $9, debe_cambiar_password = $10
-       WHERE id = $11 AND eliminado = false
+       WHERE id = $11
        RETURNING ${COLUMNAS}`,
       [
         datos.nombre,
@@ -337,46 +377,11 @@ const acceso = await armarAcceso(req.body, actual);
       ],
     );
 
-    // Si no modificó ninguna fila, lo eliminaron mientras se editaba
-    if (rows.length === 0) {
-      return res.status(404).json({ mensaje: "Usuario no encontrado" });
-    }
-
     res.json(rows[0]);
   } catch (error) {
     if (responderErrorDeGuardado(error, res)) return;
 
     console.error(error);
     res.status(500).json({ mensaje: "Error al editar el usuario" });
-  }
-};
-
-// ====================================================================== //
-// ELIMINAR (borrado lógico: no borra la fila, la marca como eliminada)
-// ====================================================================== //
-export const eliminarUsuario = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    if (!idValido(id)) {
-      return res.status(400).json({ mensaje: "Id inválido" });
-    }
-
-    const { rows } = await pool.query(
-      `UPDATE usuarios
-       SET eliminado = true
-       WHERE id = $1 AND eliminado = false
-       RETURNING ${COLUMNAS}`,
-      [id],
-    );
-
-    if (rows.length === 0) {
-      return res.status(404).json({ mensaje: "Usuario no encontrado" });
-    }
-
-    res.json(rows[0]);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ mensaje: "Error al eliminar el usuario" });
   }
 };
