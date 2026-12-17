@@ -1,10 +1,9 @@
 import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
-import {CARGO_SIN_ACCESO} from "../utils/constantes.js";
 import {idValido} from "../utils/validarId.js"
 import {leerPaginacion} from "../utils/leerPaginacion.js"
 
-const CARGOS = ["Encargado", "Vendedor", "Cadete"];
+const CARGOS = ["Encargado", "Vendedor"];
 const ESTADOS = ["habilitado", "inhabilitado"];
 
 
@@ -35,10 +34,7 @@ const CAMPOS_OBLIGATORIOS = [
 // VALIDACIONES
 // ====================================================================== //
 
-// Revisa email y contraseña (solo para quienes usan el sistema).
-// Devuelve el mensaje de error, o "" si está todo bien.
-// passwordObligatoria: true al crear (o si antes era cadete),
-//                      false al editar a alguien que ya tenía contraseña.
+
 const validarAcceso = (body, passwordObligatoria) => {
   const { email, password } = body;
 
@@ -109,18 +105,6 @@ const validarBody = (body, passwordObligatoria) => {
     return { error: "El estado no es válido." };
   }
 
-// El cadete no usa el sistema, así que no puede estar habilitado
-if (datos.cargo === CARGO_SIN_ACCESO && datos.estado === "habilitado") {
-  return { error: "Un cadete no puede estar habilitado." };
-}
-  // Solo quienes usan el sistema necesitan email y contraseña
-  if (datos.cargo !== CARGO_SIN_ACCESO) {
-    const errorAcceso = validarAcceso(body, passwordObligatoria);
-    if (errorAcceso) {
-      return { error: errorAcceso };
-    }
-  }
-
   return { datos };
 };
 
@@ -128,16 +112,10 @@ if (datos.cargo === CARGO_SIN_ACCESO && datos.estado === "habilitado") {
 // AYUDAS PARA GUARDAR
 // ====================================================================== //
 
-// Arma lo que se guarda como acceso al sistema.
-//  - Cadete: todo vacío (sin email ni contraseña).
-//  - Resto: email + contraseña encriptada.
-//    Si al editar no escribió contraseña nueva, se mantiene la que ya tenía
-//    (por eso recibe "actual", la fila tal como está hoy en la base).
-const armarAcceso = async (cargo, body, actual = null) => {
-  if (cargo === CARGO_SIN_ACCESO) {
-    return { email: null, passwordHash: null, debeCambiarPassword: false };
-  }
-
+// Arma lo que se guarda como acceso al sistema: email + contraseña encriptada.
+// Si al editar no escribió contraseña nueva, se mantiene la que ya tenía
+// (por eso recibe "actual", la fila tal como está hoy en la base).
+const armarAcceso = async (body, actual = null) => {
   // Se guarda en minúsculas: el email no distingue mayúsculas
   const email = body.email.trim().toLowerCase();
 
@@ -270,14 +248,12 @@ export const obtenerUsuarioPorId = async (req, res) => {
 // ====================================================================== //
 export const insertarUsuario = async (req, res) => {
   try {
-    // 1. Validar (al crear, la contraseña es obligatoria salvo para cadetes)
     const { error, datos } = validarBody(req.body, true);
     if (error) {
       return res.status(400).json({ mensaje: error });
     }
 
-    // 2. Armar el acceso (vacío si es cadete)
-    const acceso = await armarAcceso(datos.cargo, req.body);
+const acceso = await armarAcceso(req.body);
 
     // 3. Insertar
     const { rows } = await pool.query(
@@ -311,9 +287,6 @@ export const insertarUsuario = async (req, res) => {
 
 // ====================================================================== //
 // EDITAR
-//  - Si pasa a Cadete: se borran su email y su contraseña.
-//  - Si era Cadete y pasa a otro cargo: se le piden email y contraseña.
-//  - Si ya tenía acceso: la contraseña es opcional (vacía = se mantiene).
 // ====================================================================== //
 export const editarUsuario = async (req, res) => {
   try {
@@ -335,15 +308,13 @@ export const editarUsuario = async (req, res) => {
     }
     const actual = filas[0];
 
-    // 2. Validar. Si todavía no tenía contraseña (era cadete), ahora es obligatoria
     const { error, datos } = validarBody(req.body, !actual.password_hash);
     if (error) {
       return res.status(400).json({ mensaje: error });
     }
 
     // 3. Armar el acceso y actualizar
-    const acceso = await armarAcceso(datos.cargo, req.body, actual);
-
+const acceso = await armarAcceso(req.body, actual);
     const { rows } = await pool.query(
       `UPDATE usuarios
        SET nombre = $1, dni = $2, telefono = $3, domicilio = $4,
